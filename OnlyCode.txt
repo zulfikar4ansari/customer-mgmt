@@ -1,0 +1,369 @@
+pom.xml
+---------
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>org.springframework.boot</groupId>
+		<artifactId>spring-boot-starter-parent</artifactId>
+		<version>3.5.8</version>
+		<relativePath/> <!-- lookup parent from repository -->
+	</parent>
+	<groupId>com.customer</groupId>
+	<artifactId>customer-mgmt</artifactId>
+	<version>0.0.1-SNAPSHOT</version>
+	<name>customer-mgmt</name>
+	<description>Spring Boot Customer Management System</description>
+	<url/>
+	<licenses>
+		<license/>
+	</licenses>
+	<developers>
+		<developer/>
+	</developers>
+	<scm>
+		<connection/>
+		<developerConnection/>
+		<tag/>
+		<url/>
+	</scm>
+	<properties>
+		<java.version>21</java.version>
+	</properties>
+	<dependencies>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-jpa</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-web</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>com.mysql</groupId>
+			<artifactId>mysql-connector-j</artifactId>
+			<scope>runtime</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.projectlombok</groupId>
+			<artifactId>lombok</artifactId>
+			<version>1.18.30</version>
+			<scope>provided</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+
+		<!-- Validation -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-validation</artifactId>
+		</dependency>
+
+	</dependencies>
+
+	<build>
+		<plugins>
+
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+				<configuration>
+					<excludes>
+						<exclude>
+							<groupId>org.projectlombok</groupId>
+							<artifactId>lombok</artifactId>
+						</exclude>
+					</excludes>
+				</configuration>
+			</plugin>
+		</plugins>
+	</build>
+
+</project>
+
+-----------------
+application.yml
+
+server:
+  port: 8080
+spring:
+  application:
+    name: customer-mgmt
+  datasource:
+    url: jdbc:mysql://localhost:3306/customer_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+
+    username: root
+    password: root
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQL8Dialect
+        format_sql: true
+
+-------
+
+package com.customer;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class CustomerMgmtApplication {
+
+	public static void main(String[] args) {
+		SpringApplication.run(CustomerMgmtApplication.class, args);
+	}
+
+}
+
+---------------
+package com.customer.controller;
+
+import com.customer.dto.CustomerRequestDTO;
+import com.customer.dto.CustomerResponseDTO;
+import com.customer.service.CustomerService;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/customers")
+public class CustomerController
+{
+    private final CustomerService customerService;
+
+    public CustomerController(CustomerService customerService)
+    {
+        this.customerService=customerService;
+    }
+
+    @PostMapping("/create")
+    public CustomerResponseDTO createCustomer(@Valid  @RequestBody CustomerRequestDTO dto)
+    {
+        return customerService.createCustomer(dto);
+    }
+
+    @GetMapping("/get/{id}")
+    public CustomerResponseDTO getCustomerById(@PathVariable  Long id)
+    {
+        return customerService.getCustomerById(id);
+    }
+
+    @PutMapping("/update/{id}")
+    public CustomerResponseDTO updateCustomerById(@PathVariable Long id, @Valid @RequestBody CustomerRequestDTO dto)
+    {
+        return customerService.updateCustomer(id,dto);
+    }
+
+    @DeleteMapping("/delete/{id}")
+    public void deleteById(@PathVariable Long id)
+    {
+        customerService.deleteCustomer(id);
+    }
+}
+
+---------------
+package com.customer.dto;
+
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
+public record CustomerRequestDTO(
+        @NotBlank(message = "name field should not be empty")
+        @Size(min = 4,max = 20)
+        String name,
+
+        @NotBlank(message = "email field should not be empty")
+        @Email
+        String email
+) { }
+
+/*Validation is applied on DTOs because they sit at the application boundary,
+while Entities belong to the domain and persistence layer.*/
+
+
+---------------
+package com.customer.dto;
+
+public record CustomerResponseDTO(Long id, String name, String email) {
+}
+
+---------------
+package com.customer.entity;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import lombok.AllArgsConstructor;
+import lombok.*;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Entity(name = "customers")
+@Getter
+@Setter
+@AllArgsConstructor
+@NoArgsConstructor
+@Builder
+public class Customer
+{
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    private String name;
+
+    private String email;
+}
+
+---------------
+package com.customer.exception;
+
+public class CustomerNotFoundException extends RuntimeException
+{
+    public CustomerNotFoundException(Long id)
+    {
+        super("Customer Not Found with id "+id);
+    }
+}
+
+---------------
+package com.customer.exception;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.time.Instant;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(CustomerNotFoundException.class)
+    public ResponseEntity<?> handleNotFound(CustomerNotFoundException ex) {
+        return ResponseEntity.status(404).body(
+                Map.of(
+                        "timestamp", Instant.now(),
+                        "message", ex.getMessage()
+                )
+        );
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<?> handleValidation(MethodArgumentNotValidException ex) {
+
+        Map<String, String> errors = ex.getBindingResult()
+                .getFieldErrors()
+                .stream()
+                .collect(Collectors.toMap(
+                        FieldError::getField,
+                        FieldError::getDefaultMessage
+                ));
+
+        return ResponseEntity.badRequest().body(errors);
+    }
+}
+
+---------------
+package com.customer.repository;
+
+import com.customer.entity.Customer;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface CustomerRepository extends JpaRepository<Customer,Long> {
+
+}
+
+/*Extending JpaRepository provides a runtime-generated implementation with full
+CRUD support. Spring Data JPA derives field-specific queries by parsing method
+names and converting them into JPQL executed via the EntityManager.*/
+
+
+---------------
+package com.customer.service;
+
+import com.customer.dto.CustomerRequestDTO;
+import com.customer.dto.CustomerResponseDTO;
+import com.customer.entity.Customer;
+import com.customer.exception.CustomerNotFoundException;
+import com.customer.repository.CustomerRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.Optional;
+
+@Service
+public class CustomerService {
+    private final CustomerRepository customerRepository;
+
+    public CustomerService(CustomerRepository customerRepository)
+    {
+        this.customerRepository=customerRepository;
+    }
+
+    public CustomerResponseDTO createCustomer(CustomerRequestDTO dto)
+    {
+        Customer customer = Customer.builder()
+                .name(dto.name())
+                .email(dto.email()).build();
+        Customer saved = customerRepository.save(customer);
+        return dtoResponse(saved);
+    }
+
+    public CustomerResponseDTO getCustomerById(Long id)
+    {
+        Customer customer = customerRepository.findById(id)
+                .orElseThrow(() -> new CustomerNotFoundException(id));
+
+        return dtoResponse(customer);
+    }
+
+    public CustomerResponseDTO updateCustomer(Long id, CustomerRequestDTO dto)
+    {
+        Customer customer = customerRepository.findById(id)
+                .orElseThrow(()->new CustomerNotFoundException(id));
+        customer.setName(dto.name());
+        customer.setEmail(dto.email());
+
+        Customer updated = customerRepository.save(customer);
+        return  dtoResponse(updated);
+
+    }
+
+    public void deleteCustomer(Long id)
+    {
+        if(!customerRepository.existsById(id)){
+            throw new CustomerNotFoundException(id);
+        }
+        customerRepository.deleteById(id);
+    }
+
+    private CustomerResponseDTO dtoResponse(Customer customer)
+    {
+        return new CustomerResponseDTO(customer.getId(), customer.getName(), customer.getEmail());
+    }
+}
+
+
+---------------
+
+---------------
+
+
